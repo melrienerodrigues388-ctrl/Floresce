@@ -221,7 +221,7 @@ function field(t,id,v,attr=''){return '<label>'+t+'<input id='+id+' value="'+esc
 const amount='type=number required step=0.01 min=0.01 max=1000000 inputmode=decimal';
 function editGoal(){dialog('Minha meta',field('Nome do desafio','name',g.name,'maxlength=55 required')+field('Quanto quero guardar (R$)','goal',g.goal/100,amount)+field('Início','ini',g.start,'type=date required')+field('Até quando','end',g.end,'type=date required')+'<p>O saldo e o histórico serão mantidos. Só os quadradinhos pendentes serão recalculados.</p>','Salvar meta',()=>{if(!$('name').value.trim()||$('ini').value>$('end').value){alert('Confira o nome e as datas.');return false}Object.assign(g,{name:$('name').value.trim(),goal:num($('goal').value),start:$('ini').value,end:$('end').value});filter=0;commit('Meta atualizada. Seu saldo foi preservado.')})}
 function entry(sign,i=-1){let r=g.rows[i];dialog(r?'Editar registro':sign===1?'Guardar dinheiro':'Registrar retirada',field('Valor (R$)','val',r?Math.abs(r.v)/100:'',amount)+field('Data','dt',r?r.d:date(),'type=date required max='+date())+field('Descrição opcional','note',r?r.note:'','maxlength=80'), 'Salvar',()=>{let v=sign*num($('val').value);if(total+v-(r?.v||0)<0){alert('A alteração deixaria o saldo negativo.');return false}let obj={d:$('dt').value,v,note:$('note').value,tile:!!r?.tile&&v===r.v};if(r){g.rows[i]=obj;commit('Registro atualizado')}else add(obj)})}
-function add(r){g.rows.push(r);let s=total+r.v,k=[100,75,50,25,10].find(k=>s*100>=g.goal*k&&total*100<g.goal*k);commit(k?'Você alcançou '+k+'% da meta!':r.v>0?'Você guardou '+fmt(r.v)+'!':'Retirada registrada')}
+function add(r){filter=0;g.rows.push(r);let s=total+r.v,k=[100,75,50,25,10].find(k=>s*100>=g.goal*k&&total*100<g.goal*k);commit(k?'Você alcançou '+k+'% da meta!':r.v>0?'Você guardou '+fmt(r.v)+'!':'Retirada registrada')}
 function remove(i){let r=g.rows[i];if(total-r.v<0)return alert('A exclusão deixaria o saldo negativo. Confira as retiradas.');if(confirm('Desfazer o registro de '+fmt(r.v)+' de '+br(r.d)+'?')){g.rows.splice(i,1);commit('Registro removido')}}
 function plan(n){let a=[],v=[500,1000,1500,2000,3000,5000,10000];[40,40,40,40,30,30,6].forEach((k,i)=>{let c=Math.floor(n*k/500000);if(n>5000000)c=0;for(let j=0;j<c;j++)a.push(v[i])});n-=a.reduce((s,x)=>s+x,0);if(n>5000000)v.push(50000,100000);for(let x of v.reverse())while(n>=x){a.push(x);n-=x}if(n)a.push(n);return a}
 function ritmo(today,list,a){
@@ -255,9 +255,24 @@ $('title').textContent=g.name;$('stamp').textContent='Até '+br(g.end);$('cash')
 $('stats').innerHTML=[[days,'Dias no prazo'],[days?fmt(Math.ceil(rest*Math.min(7,days)/days)):'—','Por semana'],[months?fmt(Math.ceil(rest/months)):'—','Por mês']].map(([v,t])=>'<div><small>'+t+'</small><b>'+v+'</b></div>').join('');
 let next=[10,25,50,75,100].find(x=>x>percent);$('tip').textContent=!rest?'★ Você conseguiu! Que tal escolher sua próxima meta?':!days?'Prazo encerrado. Você pode ajustar a data em Editar meta.':'✦  '+(total?'Próxima conquista':'Primeiro passo')+' • Mais '+fmt(Math.ceil(next*g.goal/100)-total)+' para chegar a '+next+'%.';
 $('tabs').innerHTML=['Desafio','Histórico','Evolução'].map((x,i)=>'<button class="'+(i===tab?'on':'')+'" onclick="tab='+i+';render()">'+x+'</button>').join('');
-let budget=rest,a=[],matched={};for(let r of g.rows)if(r.tile)matched[r.v]=(matched[r.v]||0)+1;for(let v of plan(g.goal)){if(matched[v])matched[v]--;else if(v<=budget){a.push(v);budget-=v}}a.push(...plan(budget));let h='',list=g.rows.map((r,i)=>({...r,i})).sort((a,b)=>b.d.localeCompare(a.d)||b.i-a.i);
-ritmo(today,list,a);if(!tab){let groups={};function group(x){return groups[x]??={done:[],pending:0}}a.forEach(x=>group(x).pending++);list.filter(r=>r.tile).forEach(r=>group(r.v).done.push(r.i));if(!groups[filter])filter=0;
-h='<div class=flex><h2>Meus depósitos</h2><select aria-label="Filtrar valor" onchange="filter=+this.value;render()"><option value=0>Todos</option>'+Object.keys(groups).map(x=>'<option value='+x+(filter==x?' selected':'')+'>'+fmt(+x)+'</option>').join('')+'</select></div><p>Toque no valor que guardou. Toque em ✓ para desfazer. Outros valores entram pelo botão “Guardar dinheiro”.</p><small>'+a.length+' pendentes • '+list.filter(r=>r.v>0).length+' depósitos registrados</small>';
+let a=[],marked=[],stock=new Map();
+function put(v){stock.set(v,(stock.get(v)||0)+1)}
+plan(g.goal).forEach(put);
+function take(v,i){stock.set(v,stock.get(v)-1);marked.push([v,i])}
+g.rows.forEach((r,i)=>{
+ if(r.v<0){plan(-r.v).forEach(put);return}
+ let n=r.v;
+ if(r.tile&&stock.get(n)){take(n,i);return}
+ let sizes=[...stock.keys()].sort((a,b)=>b-a);
+ for(let x of sizes)while(stock.get(x)>0&&n>=x){take(x,i);n-=x}
+ if(n){let x=sizes.reverse().find(v=>stock.get(v)>0&&v>n);
+ if(x){stock.set(x,stock.get(x)-1);put(x-n)}
+ marked.push([n,i])}
+});
+let budget=rest;for(let [v,count] of stock)while(count-->0&&budget>=v){a.push(v);budget-=v}a.push(...plan(budget));
+let h='',list=g.rows.map((r,i)=>({...r,i})).sort((a,b)=>b.d.localeCompare(a.d)||b.i-a.i);
+ritmo(today,list,a);if(!tab){let groups={};function group(x){return groups[x]??={done:[],pending:0}}a.forEach(x=>group(x).pending++);marked.forEach(([v,i])=>group(v).done.push(i));if(!groups[filter])filter=0;
+h='<div class=flex><h2>Meus depósitos</h2><select aria-label="Filtrar valor" onchange="filter=+this.value;render()"><option value=0>Todos</option>'+Object.keys(groups).map(x=>'<option value='+x+(filter==x?' selected':'')+'>'+fmt(+x)+'</option>').join('')+'</select></div><p>Toque no valor ou use “Guardar dinheiro” para marcar automaticamente. Um ✓ permite desfazer o depósito inteiro.</p><small>'+a.length+' pendentes • '+list.filter(r=>r.v>0).length+' depósitos registrados</small>';
 for(let [x,b] of Object.entries(groups)){if(filter&&x!=filter)continue;let label=(x/100).toLocaleString('pt-BR');h+='<div class="group flex"><b>'+fmt(+x)+'</b><small>'+b.done.length+' marcados · '+b.pending+' livres</small></div><div class=tiles>'+b.done.map(i=>'<button class=yes onclick="remove('+i+')">✓ '+label+'</button>').join('')+('<button onclick="add({v:'+x+',d:date(),note: &quot;&quot;,tile:true})">'+label+'</button>').repeat(b.pending)+'</div>'}}
 if(tab===1){h='<h2>Histórico</h2><p>Saldo atual de '+fmt(total)+'</p>';for(let r of list)h+='<div class="entry flex"><div><b>'+fmt(r.v)+'</b><br><small>'+br(r.d)+' '+esc(r.note)+'</small></div><div><button onclick="entry('+Math.sign(r.v)+','+r.i+')">Editar</button> <button onclick="remove('+r.i+')">Excluir</button></div></div>';if(!list.length)h+='Seu primeiro depósito vai aparecer aqui.'}
 if(tab===2){let sums={};list.forEach(r=>{let m=r.d.slice(0,7);sums[m]=(sums[m]||0)+r.v});let mx=Math.max(1,...Object.values(sums).map(Math.abs));h='<h2>Evolução mensal</h2><p>De '+br(g.start)+' a '+br(g.end)+' • Média necessária por dia: '+(days?fmt(Math.ceil(rest/days)):'—')+'</p><p>Depósitos menos retiradas em cada mês</p>';for(let [m,v] of Object.entries(sums))h+='<div class="entry flex">'+m.split('-').reverse().join('/')+'<div class=bar><div style="width:'+Math.abs(v)*100/mx+'%;background:'+(v<0?'#dd8873':'#48967a')+'"></div></div>'+fmt(v)+'</div>';if(!list.length)h+='O gráfico começa com o primeiro registro.'}
