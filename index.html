@@ -190,6 +190,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 @media(max-width:650px){main{padding:14px 12px 48px}header{margin-bottom:18px}h1{font-size:29px}button{padding:10px;font-size:14px}#hero{padding:20px 15px}#art{height:auto;width:39%;right:-2%;top:3%}.wide{max-width:none}#cash{font-size:29px}#target{font-size:14px;margin-bottom:28px}#stats b{font-size:16px}#stats small{font-size:12px}.tiles{grid-template-columns:repeat(5,1fr);gap:6px}.tiles button{font-size:14px}.card{padding:14px}#progress{font-size:13px}h2{font-size:21px}nav button{font-size:14px}.group small{font-size:12px}#body select{font-size:13px}#stamp{font-size:13px}#logo{font-size:25px}}
 @media print{header button,button:not(.tiles button),nav,footer,select,#toast{display:none}*{print-color-adjust:exact}.tiles{grid-template-columns:repeat(10,1fr)}.tiles button{padding:2px}.group,.entry{break-inside:avoid}}
 #coach{margin-top:14px;background:#e4f1e9;border-radius:18px;padding:16px 18px;border-left:5px solid #429479}#coach.late{background:#fff1dc;border-color:#db9144;color:#763f23}#coach h2{font:850 18px N,Arial;margin:4px 0}#coach p{color:inherit;margin:5px 0}#coach b{display:block;font-size:14px;border-top:1px solid #0001;margin-top:9px;padding-top:9px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}.cal button{padding:6px 0;min-width:0;height:52px;border-radius:12px;font-size:15px;background:#f1f4ee}.cal button span{display:block;font-size:11px;min-height:14px;overflow:hidden}.cal .dep{background:#19705a;color:white}.cal .miss{background:#ffe1d8;color:#8d2f1b}.cal .now{outline:3px solid #db9144}.sug{display:flex;flex-wrap:wrap;gap:8px}summary{cursor:pointer;font-weight:800;padding:10px 0}#coach.late{background:#ffe3da;border-color:#c0452a;color:#7d2a17}#coach button{margin-top:10px}@media print{.cal button{display:block!important}}
 </style>
 <main><header><div id=logo class=flex><svg width="32" height="36" viewBox="0 0 40 42"><path fill="#248363" d="M20 42Q0 41 0 21Q20 23 20 42M21 42Q40 41 40 21Q21 21 21 42"/><path fill="#ed936f" d="M20 1C-4 17 20 34 20 22C20 34 44 17 20 1"/></svg>Floresce</div><button onclick="editGoal()">✎ Editar meta</button></header>
 <div class=over id=stamp></div><h1 id=title></h1>
@@ -241,10 +242,11 @@ function ritmo(today,list,a){
  let suggestion='';
  if(days&&rest&&today>=g.start){
  let idea=Math.ceil(rest/days),v=a.filter(x=>x>=idea).sort((x,y)=>x-y)[0];
- if(v&&v<=idea*2)suggestion='Se couber no orçamento, guarde '+fmt(v)+' e marque um quadradinho desse valor.';
+ if(v&&v<=idea*2)suggestion='Se couber no orçamento, guarde '+fmt(v)+' e toque no dia de hoje no calendário.';
  else suggestion='Use “Guardar dinheiro” para registrar o valor que couber hoje.';
  }
  $('coach').className=tone;$('coach').innerHTML='<div class=over>Meu ritmo</div><h2>'+title+'</h2><p>'+line+'</p><p>'+hint+'</p>'+(suggestion?'<b>'+suggestion+'</b>':'');
+ if(delta>0&&rest&&days&&today>=g.start)$('coach').innerHTML+='<button class=go onclick="day(\''+today+'\','+delta+')">⚠️ Depositar '+fmt(delta)+' para ficar em dia</button>';
 }
 let seenDay=date();function refreshDay(){if(date()!==seenDay){seenDay=date();render()}}
 window.addEventListener('focus',refreshDay);setInterval(refreshDay,60000);
@@ -254,7 +256,7 @@ let percent=Math.min(100,Math.floor(total*1000/g.goal)/10);
 $('title').textContent=g.name;$('stamp').textContent='Até '+br(g.end);$('cash').textContent=fmt(total);$('target').textContent='de '+fmt(g.goal);$('fill').style.width=percent+'%';$('pct').textContent=percent.toLocaleString('pt-BR')+'%';$('remain').textContent=rest?'Faltam '+fmt(rest):'Meta alcançada!';
 $('stats').innerHTML=[[days,'Dias no prazo'],[days?fmt(Math.ceil(rest*Math.min(7,days)/days)):'—','Por semana'],[months?fmt(Math.ceil(rest/months)):'—','Por mês']].map(([v,t])=>'<div><small>'+t+'</small><b>'+v+'</b></div>').join('');
 let next=[10,25,50,75,100].find(x=>x>percent);$('tip').textContent=!rest?'★ Você conseguiu! Que tal escolher sua próxima meta?':!days?'Prazo encerrado. Você pode ajustar a data em Editar meta.':'✦  '+(total?'Próxima conquista':'Primeiro passo')+' • Mais '+fmt(Math.ceil(next*g.goal/100)-total)+' para chegar a '+next+'%.';
-$('tabs').innerHTML=['Desafio','Histórico','Evolução'].map((x,i)=>'<button class="'+(i===tab?'on':'')+'" onclick="tab='+i+';render()">'+x+'</button>').join('');
+$('tabs').innerHTML=['Calendário','Histórico','Evolução'].map((x,i)=>'<button class="'+(i===tab?'on':'')+'" onclick="tab='+i+';render()">'+x+'</button>').join('');
 let a=[],marked=[],stock=new Map();
 function put(v){stock.set(v,(stock.get(v)||0)+1)}
 plan(g.goal).forEach(put);
@@ -271,12 +273,38 @@ g.rows.forEach((r,i)=>{
 });
 let budget=rest;for(let [v,count] of stock)while(count-->0&&budget>=v){a.push(v);budget-=v}a.push(...plan(budget));
 let h='',list=g.rows.map((r,i)=>({...r,i})).sort((a,b)=>b.d.localeCompare(a.d)||b.i-a.i);
-ritmo(today,list,a);if(!tab){let groups={};function group(x){return groups[x]??={done:[],pending:0}}a.forEach(x=>group(x).pending++);marked.forEach(([v,i])=>group(v).done.push(i));if(!groups[filter])filter=0;
-h='<div class=flex><h2>Meus depósitos</h2><select aria-label="Filtrar valor" onchange="filter=+this.value;render()"><option value=0>Todos</option>'+Object.keys(groups).map(x=>'<option value='+x+(filter==x?' selected':'')+'>'+fmt(+x)+'</option>').join('')+'</select></div><p>Toque no valor ou use “Guardar dinheiro” para marcar automaticamente. Um ✓ permite desfazer o depósito inteiro.</p><small>'+a.length+' pendentes • '+list.filter(r=>r.v>0).length+' depósitos registrados</small>';
-for(let [x,b] of Object.entries(groups)){if(filter&&x!=filter)continue;let label=(x/100).toLocaleString('pt-BR');h+='<div class="group flex"><b>'+fmt(+x)+'</b><small>'+b.done.length+' marcados · '+b.pending+' livres</small></div><div class=tiles>'+b.done.map(i=>'<button class=yes onclick="remove('+i+')">✓ '+label+'</button>').join('')+('<button onclick="add({v:'+x+',d:date(),note: &quot;&quot;,tile:true})">'+label+'</button>').repeat(b.pending)+'</div>'}}
+ritmo(today,list,a);if(!tab)h=calendar(today);
 if(tab===1){h='<h2>Histórico</h2><p>Saldo atual de '+fmt(total)+'</p>';for(let r of list)h+='<div class="entry flex"><div><b>'+fmt(r.v)+'</b><br><small>'+br(r.d)+' '+esc(r.note)+'</small></div><div><button onclick="entry('+Math.sign(r.v)+','+r.i+')">Editar</button> <button onclick="remove('+r.i+')">Excluir</button></div></div>';if(!list.length)h+='Seu primeiro depósito vai aparecer aqui.'}
 if(tab===2){let sums={};list.forEach(r=>{let m=r.d.slice(0,7);sums[m]=(sums[m]||0)+r.v});let mx=Math.max(1,...Object.values(sums).map(Math.abs));h='<h2>Evolução mensal</h2><p>De '+br(g.start)+' a '+br(g.end)+' • Média necessária por dia: '+(days?fmt(Math.ceil(rest/days)):'—')+'</p><p>Depósitos menos retiradas em cada mês</p>';for(let [m,v] of Object.entries(sums))h+='<div class="entry flex">'+m.split('-').reverse().join('/')+'<div class=bar><div style="width:'+Math.abs(v)*100/mx+'%;background:'+(v<0?'#dd8873':'#48967a')+'"></div></div>'+fmt(v)+'</div>';if(!list.length)h+='O gráfico começa com o primeiro registro.'}
 $('body').innerHTML=h}
+let cal=date().slice(0,7),openRep=false;
+function move(n){let d=new Date(cal+'-15T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);cal=d.toISOString().slice(0,7);render()}
+function short(v){return (v/100).toLocaleString('pt-BR',{maximumFractionDigits:2})}
+function calendar(today){
+ let [y,m]=cal.split('-').map(Number),n=new Date(Date.UTC(y,m,0)).getUTCDate(),skip=new Date(Date.UTC(y,m-1,1)).getUTCDay();
+ let name=new Date(Date.UTC(y,m-1,15)).toLocaleDateString('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'});
+ let h='<div class=flex><button aria-label="Mês anterior" onclick="move(-1)">◀</button><h2>'+name+'</h2><button aria-label="Próximo mês" onclick="move(1)">▶</button></div><p>Toque no dia para registrar.</p><div class=cal>'+['D','S','T','Q','Q','S','S'].map(x=>'<small>'+x+'</small>').join('')+'<span></span>'.repeat(skip);
+ let rep='',yes=0,no=0,sum=0;
+ for(let d=1;d<=n;d++){
+  let k=cal+'-'+String(d).padStart(2,'0'),rows=g.rows.filter(x=>x.d===k),v=rows.reduce((a,x)=>a+x.v,0),dep=rows.some(x=>x.v>0),miss=!dep&&k<today&&k>=g.start&&k<=g.end;
+  h+='<button class="'+(dep?'dep':miss?'miss':'')+(k===today?' now':'')+'" onclick="day(\''+k+'\')">'+d+'<span>'+(rows.length?(dep?'✓ ':'')+short(v):'')+'</span></button>';
+  if(rows.length||miss){sum+=v;if(dep)yes++;else if(miss)no++;rep+='<div class="entry flex"><span>'+br(k)+'</span><b>'+(dep?'✅ '+fmt(v):rows.length?'↩ '+fmt(v):'❌ Não depositei')+'</b></div>'}
+ }
+ return h+'</div><p>🟩 depositei &nbsp; 🟥 não depositei</p><details '+(openRep?'open':'')+' ontoggle="openRep=this.open"><summary>Relatório do mês</summary><p><b>'+yes+'</b> dia(s) com depósito • <b>'+no+'</b> sem depósito • saldo do mês <b>'+fmt(sum)+'</b></p>'+(rep||'<p>Nada para mostrar neste mês.</p>')+'</details>';
+}
+function day(k,extra){
+ let today=date(),rows=g.rows.map((x,i)=>({...x,i})).filter(x=>x.d===k);
+ let h='<h3>'+br(k)+'</h3>'+rows.map(x=>'<div class="entry flex"><b>'+fmt(x.v)+'</b><span><button type=button onclick="$(\'modal\').close();entry('+Math.sign(x.v)+','+x.i+')">Editar</button> <button type=button onclick="$(\'modal\').close();remove('+x.i+')">Excluir</button></span></div>').join('');
+ let close='<button type=button onclick="$(\'modal\').close()">Fechar</button>';
+ if(k>today){h+='<p>Esse dia ainda não chegou.</p>'+close}
+ else{
+  let avg=days&&rest?Math.ceil(rest/days):0,list=[...new Set([extra,avg,500,1000,2000,5000].filter(v=>v>0))];
+  h+='<p>Sugestões:</p><div class=sug>'+list.map(v=>'<button type=button onclick="$(\'val\').value='+v/100+'">'+fmt(v)+'</button>').join('')+'</div>'+field('Ou digite o valor (R$)','val',extra?extra/100:'',amount)+'<div class=flex>'+close+'<button class=go>Registrar</button></div>';
+ }
+ $('form').innerHTML=h;
+ $('form').onsubmit=e=>{e.preventDefault();$('modal').close();add({d:k,v:num($('val').value),note:'',tile:false})};
+ $('modal').showModal();
+}
 function save(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(g)],{type:'application/json'}));a.download='Floresce-'+date()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 $('file').onchange=async e=>{try{let o=JSON.parse(await e.target.files[0].text());if(!valid(o))throw Error();if(confirm('Substituir os dados atuais pelos '+o.rows.length+' registros desta cópia?')){g=o;commit('Cópia restaurada')}}catch{alert('Cópia inválida.')}e.target.value=''};render()
 </script></html>
