@@ -320,7 +320,9 @@ if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.
 (()=>{
 const K='floresce.tema',q=x=>document.querySelector(x),logo=q('#logo'),art=q('#art');
 let t={};try{t=JSON.parse(localStorage.getItem(K))||{}}catch(e){}
-const foto=document.createElement('img');foto.alt='';foto.style.cssText='display:none;width:100%;max-height:280px;object-fit:cover;border-radius:18px';art.after(foto);
+const NS='http://www.w3.org/2000/svg',desenho=[...art.children].filter(e=>e.tagName!=='defs'),foto=document.createElementNS(NS,'g');
+foto.innerHTML='<clipPath id="redondo"><circle cx="155" cy="133" r="119"/></clipPath><image x="36" y="14" width="238" height="238" preserveAspectRatio="xMidYMid slice" clip-path="url(#redondo)"/><circle cx="155" cy="133" r="119" fill="none" stroke="#ffffffaa" stroke-width="5"/>';
+art.append(foto);
 const mark=logo.querySelector('svg');
 const estilos=[...document.querySelectorAll('style')].map(e=>[e,e.textContent]),petalas=[...mark.querySelectorAll('path')].map(e=>[e,e.getAttribute('fill')]);
 function hsl(x){const v=[0,2,4].map(i=>parseInt(x.substr(i,2),16)/255),M=Math.max(...v),m=Math.min(...v),D=M-m,l=(M+m)/2;let h=0;if(D){const[a,b,c]=v;h=60*(M===a?((b-c)/D+6)%6:M===b?(c-a)/D+2:(a-b)/D+4)}return[h,D?D/(1-Math.abs(2*l-1)):0,l]}
@@ -328,13 +330,12 @@ function troca(x,H,S){const[h,sa,l]=hsl(x);if(h<70||h>200||!sa)return'#'+x;const
 function combina(){const c=t.cor&&hsl(t.cor.slice(1));
  estilos.forEach(([e,css])=>e.textContent=c?css.replace(/#([0-9a-f]{6})/gi,(_,x)=>troca(x,c[0],c[1])):css);
  petalas.forEach(([e,f],i)=>e.setAttribute('fill',c?'hsl('+c[0]+' '+Math.round(c[1]*100)+'% '+(i<2?32:58)+'%)':f));
- foto.style.border=c?'3px solid hsl('+c[0]+' 70% 85%)':'';
 }
 const lg=document.createElement('img');lg.alt='';lg.style.cssText='width:44px;height:44px;border-radius:50%;object-fit:cover';
 function aplica(){
  combina();
  lg.src=t.logo||'';logo.replaceChildren(t.logo?lg:mark,' '+(t.titulo||'Floresce'));document.title=(t.titulo||'Floresce')+' • Meu desafio';
- foto.style.display=t.img?'block':'none';art.style.display=t.img?'none':'';if(t.img)foto.src=t.img;
+ foto.style.display=t.img?'':'none';desenho.forEach(e=>e.style.display=t.img?'none':'');if(t.img)foto.querySelector('image').setAttribute('href',t.img);
  document.body.style.background=t.cor||'';
  const c=t.cor||'#f8f6ee',n=parseInt(c.slice(1),16),escuro=((n>>16)*299+(n>>8&255)*587+(n&255)*114)/1000<140;
  [logo,q('#stamp'),q('#title'),q('footer')].forEach(e=>e&&(e.style.color=t.cor&&escuro?'#fff':''));
